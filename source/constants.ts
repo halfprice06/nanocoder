@@ -116,9 +116,6 @@ export const INTERVAL_LOG_FLUSH_MS = 1000;
 export const MAX_LOG_ENTRIES = 10_000;
 export const MAX_COMPLETED_REQUESTS = 1000;
 
-// === AI SDK ===
-export const MAX_TOOL_STEPS = 10;
-
 // === MCP ===
 export const TIMEOUT_MCP_DEFAULT_MS = 30_000;
 

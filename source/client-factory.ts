@@ -27,7 +27,7 @@ export async function createLLMClient(
 	const agentsJsonPath = getClosestConfigFile('agents.config.json');
 	const hasConfigFile = existsSync(agentsJsonPath);
 
-	// Use AI SDK - it handles both tool-calling and non-tool-calling models
+	// Use DSPy-backed client for LLM interactions
 	return createAISDKClient(provider, hasConfigFile);
 }
 

@@ -151,6 +151,7 @@ If you want to contribute or modify Nanocoder:
 
 - Node.js 20+
 - pnpm
+- Python 3.10+ (for DSPy runtime)
 
 **Setup:**
 
@@ -160,6 +161,7 @@ If you want to contribute or modify Nanocoder:
 git clone [repo-url]
 cd nanocoder
 pnpm install
+python3 -m pip install -r dspy-runtime/requirements.txt
 ```
 
 2. Build the project:

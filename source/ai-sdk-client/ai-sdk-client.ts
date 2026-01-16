@@ -1,6 +1,4 @@
-import {createOpenAICompatible} from '@ai-sdk/openai-compatible';
 import type {LanguageModel} from 'ai';
-import {Agent} from 'undici';
 import {TIMEOUT_SOCKET_DEFAULT_MS} from '@/constants';
 import {getModelContextLimit} from '@/models/index.js';
 import type {
@@ -13,14 +11,11 @@ import type {
 } from '@/types/index';
 import {getLogger} from '@/utils/logging';
 import {handleChat} from './chat/chat-handler.js';
-import {createProvider} from './providers/provider-factory.js';
 
 export class AISDKClient implements LLMClient {
-	private provider: ReturnType<typeof createOpenAICompatible>;
 	private currentModel: string;
 	private availableModels: string[];
 	private providerConfig: AIProviderConfig;
-	private undiciAgent: Agent;
 	private cachedContextSize: number;
 	private maxRetries: number;
 
@@ -31,10 +26,9 @@ export class AISDKClient implements LLMClient {
 		this.availableModels = providerConfig.models;
 		this.currentModel = providerConfig.models[0] || '';
 		this.cachedContextSize = 0;
-		// Default to 2 retries (same as AI SDK default), or use configured value
 		this.maxRetries = providerConfig.maxRetries ?? 2;
 
-		logger.info('AI SDK client initializing', {
+		logger.info('DSPy client initializing', {
 			models: this.availableModels,
 			defaultModel: this.currentModel,
 			provider: providerConfig.name || 'unknown',
@@ -42,7 +36,6 @@ export class AISDKClient implements LLMClient {
 			maxRetries: this.maxRetries,
 		});
 
-		const {connectionPool} = this.providerConfig;
 		const {requestTimeout, socketTimeout} = this.providerConfig;
 		const effectiveSocketTimeout = socketTimeout ?? requestTimeout;
 		const resolvedSocketTimeout =
@@ -50,25 +43,13 @@ export class AISDKClient implements LLMClient {
 				? 0
 				: (effectiveSocketTimeout ?? TIMEOUT_SOCKET_DEFAULT_MS);
 
-		this.undiciAgent = new Agent({
-			connect: {
-				timeout: resolvedSocketTimeout,
-			},
-			bodyTimeout: resolvedSocketTimeout,
-			headersTimeout: resolvedSocketTimeout,
-			keepAliveTimeout: connectionPool?.idleTimeout,
-			keepAliveMaxTimeout: connectionPool?.cumulativeMaxIdleTimeout,
-		});
+		if (resolvedSocketTimeout === 0) {
+			logger.debug('DSPy client configured with no socket timeout');
+		}
 
-		this.provider = createProvider(this.providerConfig, this.undiciAgent);
-
-		// Fetch context size asynchronously (don't block construction)
 		void this.updateContextSize();
 	}
 
-	/**
-	 * Fetch and cache context size from models.dev
-	 */
 	private async updateContextSize(): Promise<void> {
 		const logger = getLogger();
 		try {
@@ -100,7 +81,6 @@ export class AISDKClient implements LLMClient {
 			provider: this.providerConfig.name,
 		});
 
-		// Update context size when model changes
 		void this.updateContextSize();
 	}
 
@@ -120,19 +100,14 @@ export class AISDKClient implements LLMClient {
 		return Promise.resolve(this.availableModels);
 	}
 
-	/**
-	 * Stream chat with real-time token updates
-	 */
 	async chat(
 		messages: Message[],
 		tools: Record<string, AISDKCoreTool>,
 		callbacks: StreamCallbacks,
 		signal?: AbortSignal,
 	): Promise<LLMChatResponse> {
-		// Get the language model instance from the provider
-		const model = this.provider(this.currentModel) as unknown as LanguageModel;
+		const model = {} as LanguageModel;
 
-		// Delegate to chat handler
 		return await handleChat({
 			model,
 			currentModel: this.currentModel,
@@ -148,12 +123,11 @@ export class AISDKClient implements LLMClient {
 	clearContext(): Promise<void> {
 		const logger = getLogger();
 
-		logger.debug('AI SDK client context cleared', {
+		logger.debug('DSPy client context cleared', {
 			model: this.currentModel,
 			provider: this.providerConfig.name,
 		});
 
-		// No internal state to clear
 		return Promise.resolve();
 	}
 }

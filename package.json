@@ -54,6 +54,7 @@
 	},
 	"files": [
 		"dist",
+		"dspy-runtime",
 		"source/app/prompts/main-prompt.md",
 		"assets/nanocoder-vscode.vsix"
 	],
