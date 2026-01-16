@@ -1,6 +1,9 @@
 #!/usr/bin/env node
+import {mkdtempSync, writeFileSync} from 'fs';
 import {render} from 'ink';
 import {createRequire} from 'module';
+import {tmpdir} from 'os';
+import {join} from 'path';
 import App from '@/app';
 
 const require = createRequire(import.meta.url);
@@ -8,6 +11,40 @@ const {version} = require('../package.json');
 
 // Parse CLI arguments
 const args = process.argv.slice(2);
+
+function normalizeOpenAIModel(model: string): string {
+	return model.includes('/') ? model : `openai/${model}`;
+}
+
+function configureDspyRuntime(modelOverride?: string): void {
+	const apiKey = process.env.OPENAI_API_KEY;
+	if (!apiKey) {
+		console.error('OPENAI_API_KEY is required when using --dspy.');
+		process.exit(1);
+	}
+
+	const model = normalizeOpenAIModel(modelOverride ?? 'gpt-5.2');
+	const configDir = mkdtempSync(join(tmpdir(), 'nanocoder-dspy-'));
+	process.env.NANOCODER_CONFIG_DIR = configDir;
+
+	const config = {
+		nanocoder: {
+			providers: [
+				{
+					name: 'OpenAI',
+					baseUrl: 'https://api.openai.com/v1',
+					apiKey: '${OPENAI_API_KEY}',
+					models: [model],
+				},
+			],
+		},
+	};
+
+	writeFileSync(
+		join(configDir, 'agents.config.json'),
+		JSON.stringify(config, null, 2),
+	);
+}
 
 // Handle --version/-v flag
 if (args.includes('--version') || args.includes('-v')) {
@@ -23,11 +60,29 @@ Usage: nanocoder [options]
 Options:
   -v, --version    Show version number
   -h, --help       Show help
+  --dspy           Use ephemeral OpenAI config with GPT-5.2 (requires OPENAI_API_KEY)
+  --dspy-model     Override DSPy OpenAI model (default: gpt-5.2)
   --vscode         Run in VS Code mode
   --vscode-port    Specify VS Code port
   run              Run in non-interactive mode
   `);
 	process.exit(0);
+}
+
+const dspyModelIndex = args.findIndex(arg => arg === '--dspy-model');
+if (dspyModelIndex !== -1) {
+	const nextArg = args[dspyModelIndex + 1];
+	if (!nextArg || nextArg.startsWith('--')) {
+		console.error('Missing value for --dspy-model.');
+		process.exit(1);
+	}
+}
+const dspyModelArg =
+	dspyModelIndex !== -1 ? args[dspyModelIndex + 1] : undefined;
+const dspyMode = args.includes('--dspy') || dspyModelIndex !== -1;
+
+if (dspyMode) {
+	configureDspyRuntime(dspyModelArg);
 }
 
 const vscodeMode = args.includes('--vscode');
@@ -50,13 +105,17 @@ const afterRunArgs =
 if (runCommandIndex !== -1 && args[runCommandIndex + 1]) {
 	// Filter out known flags after 'run' when constructing the prompt
 	const promptArgs: string[] = [];
-	const _knownFlags = new Set(['--vscode', '--vscode-port']);
 	for (let i = 0; i < afterRunArgs.length; i++) {
 		const arg = afterRunArgs[i];
 		if (arg === '--vscode') {
 			continue; // skip this flag
 		} else if (arg === '--vscode-port') {
 			i++; // skip this flag and its value
+			continue;
+		} else if (arg === '--dspy') {
+			continue;
+		} else if (arg === '--dspy-model') {
+			i++;
 			continue;
 		} else {
 			promptArgs.push(arg);
